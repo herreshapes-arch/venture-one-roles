@@ -15,7 +15,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from estimador import (ESTADOS, MIN_COMPARABLES, PARAMS, ZONAS, estado_canonico, estimar,
+from estimador import (ESTADOS, ZONAS, estado_canonico, estimar,
                        estimar_flexible, preparar_anuncios)
 
 BASE = Path(__file__).parent
@@ -271,18 +271,15 @@ def vista_consolidado(es_admin: bool):
 
 # ======================= Estimadores =======================
 def mostrar_resultado(r):
-    colores = {"alta": "🟢", "media": "🟡", "baja": "🔴"}
-    m1, m2, m3, m4 = st.columns(4)
+    m1, m2, m3 = st.columns(3)
     m1.metric("Precio estimado", pesos(r["precio_estimado"]),
               help="Precio promedio por m² de los comparables × área del inmueble.")
     m2.metric("Precio promedio por m²", pesos(r["promedio_m2"]))
     m3.metric("Comparables encontrados", r["n"])
-    m4.metric("Confianza", f"{colores.get(r['nivel'], '')} {r['nivel'].capitalize()}")
 
     st.markdown(
         f"**Rango de precio:** {pesos(r['precio_min'])} – {pesos(r['precio_max'])}  \n"
-        f"**Con la mediana por m² ({pesos(r['mediana_m2'])}):** {pesos(r['precio_mediana'])}  \n"
-        f"**Confianza:** {r['motivo']}"
+        f"**Con la mediana por m² ({pesos(r['mediana_m2'])}):** {pesos(r['precio_mediana'])}"
     )
 
     comp = r["comparables"].copy()
@@ -295,24 +292,12 @@ def mostrar_resultado(r):
             "habitaciones": "Habitaciones", "banos": "Baños", "parqueadero": "Parqueaderos",
             "precio": "Precio", "precio_m2": "Precio por m²", "estado": "Estado (texto original)"}
     tabla = comp[list(cols)].rename(columns=cols)
+    for col in ["Habitaciones", "Baños", "Parqueaderos"]:
+        tabla[col] = tabla[col].apply(lambda v: "—" if pd.isna(v) or str(v).strip() in ("", "?", "-")
+                                      else str(int(float(v))) if str(v).replace(".", "", 1).isdigit() else str(v))
     tabla["Precio"] = tabla["Precio"].apply(pesos)
     tabla["Precio por m²"] = tabla["Precio por m²"].apply(pesos)
     st.dataframe(tabla, width="stretch", hide_index=True)
-
-    with st.expander("¿Cómo se calcula?"):
-        lo, hi = PARAMS["rango_precio_m2"]
-        st.markdown(f"""
-1. Se eliminan los anuncios **duplicados** (mismo id, o misma zona, área y precio).
-2. Se descartan anuncios con precio por m² fuera de {pesos(lo)} – {pesos(hi)} o con estado sin clasificar.
-3. Son **comparables** los anuncios con área dentro de ±{PARAMS['tolerancia_area']:.0%} del inmueble
-   (y de la misma zona y estado, si se eligieron).
-4. Si se indican comodidades, se buscan anuncios con las mismas. Si quedan menos de {MIN_COMPARABLES},
-   se relajan en este orden: parqueaderos, baños, habitaciones.
-5. **Precio estimado** = promedio del precio por m² de los comparables × área del inmueble.
-6. **Confianza:** alta con 5 o más comparables y variación ≤ 15 %; media con 3 o más y ≤ 25 %; si no, baja.
-
-Referencia de mercado con precios **pedidos** (no de cierre). No reemplaza un avalúo.
-""")
 
 
 def vista_estimar_caracteristicas():
